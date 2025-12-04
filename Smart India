@@ -1,0 +1,261 @@
+/*
+Aarogya-Setu Plus - Hackathon Starter
+Stack: React (single-file demo) + Express backend (included below)
+This single document contains all files you need to create a minimal, hackathon-ready web app
+for citizen reporting of public health & sanitation issues. It's optimized for rapid prototyping.
+
+Files inside (copy into a project):
+- frontend/src/App.jsx           (React frontend)
+- frontend/src/index.jsx         (React entry)
+- backend/server.js              (Express backend with in-memory storage + file upload)
+- package.json                   (monorepo scripts)
+- README                         (run instructions)
+
+Notes:
+- Frontend uses Tailwind utility classes. For a quick prototype, you can include CDN Tailwind in public/index.html
+  or install Tailwind properly if you have more time.
+- Backend saves uploaded images to ./backend/uploads and stores reports in-memory (for hackathon demo).
+  For persistence, swap to a DB (SQLite / MongoDB) later.
+- No external APIs required; language translation, OCR, or AI features can be mocked or integrated later.
+*/
+
+// ----------------------------
+// frontend/src/App.jsx
+// ----------------------------
+import React, {useState, useEffect, useRef} from 'react';
+
+export default function App(){
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [location, setLocation] = useState('');
+  const [file, setFile] = useState(null);
+  const [reports, setReports] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState('');
+  const fileRef = useRef(null);
+
+  useEffect(()=>{ fetchReports(); }, []);
+
+  async function fetchReports(){
+    try{
+      const res = await fetch('/api/reports');
+      const data = await res.json();
+      setReports(data);
+    }catch(err){ console.error(err); }
+  }
+
+  async function handleSubmit(e){
+    e.preventDefault();
+    if(!title || !description) { setMessage('Please add title and description.'); return; }
+    setLoading(true); setMessage('');
+    const form = new FormData();
+    form.append('title', title);
+    form.append('description', description);
+    form.append('location', location);
+    if(file) form.append('image', file);
+
+    try{
+      const res = await fetch('/api/report', { method: 'POST', body: form });
+      const json = await res.json();
+      if(json.ok){ setMessage('Report submitted!'); setTitle(''); setDescription(''); setLocation(''); setFile(null); if(fileRef.current) fileRef.current.value=''; fetchReports(); }
+      else setMessage(json.error || 'Submission failed');
+    }catch(err){ console.error(err); setMessage('Network error'); }
+    setLoading(false);
+  }
+
+  function onFileChange(e){
+    const f = e.target.files?.[0];
+    if(f) setFile(f);
+    else setFile(null);
+  }
+
+  return (
+    <div className="min-h-screen bg-gray-50 p-6 font-sans">
+      <div className="max-w-4xl mx-auto">
+        <header className="mb-6">
+          <h1 className="text-3xl font-bold">Aarogya-Setu Plus — Reporting Dashboard</h1>
+          <p className="text-sm text-gray-600">Rapid prototype: report public health & sanitation issues to local authorities.</p>
+        </header>
+
+        <main className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <section className="bg-white p-4 rounded-lg shadow">
+            <h2 className="font-semibold mb-3">Submit a report</h2>
+            <form onSubmit={handleSubmit} className="space-y-3">
+              <div>
+                <label className="block text-xs text-gray-700">Title</label>
+                <input value={title} onChange={e=>setTitle(e.target.value)} className="w-full border p-2 rounded" placeholder="e.g., Overflowing drain near Park X" />
+              </div>
+              <div>
+                <label className="block text-xs text-gray-700">Description</label>
+                <textarea value={description} onChange={e=>setDescription(e.target.value)} className="w-full border p-2 rounded" rows={4} placeholder="Describe the issue..." />
+              </div>
+              <div>
+                <label className="block text-xs text-gray-700">Location (optional)</label>
+                <input value={location} onChange={e=>setLocation(e.target.value)} className="w-full border p-2 rounded" placeholder="Street, Landmark or GPS coordinates" />
+              </div>
+              <div>
+                <label className="block text-xs text-gray-700">Photo (optional)</label>
+                <input ref={fileRef} type="file" accept="image/*" onChange={onFileChange} className="w-full" />
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button disabled={loading} className="px-4 py-2 bg-blue-600 text-white rounded hover:opacity-95">{loading ? 'Submitting...' : 'Submit Report'}</button>
+                <button type="button" onClick={()=>{ setTitle(''); setDescription(''); setLocation(''); setFile(null); if(fileRef.current) fileRef.current.value=''; setMessage(''); }} className="px-3 py-2 border rounded">Clear</button>
+              </div>
+
+              {message && <p className="text-sm text-green-700">{message}</p>}
+            </form>
+
+            <div className="mt-4 text-xs text-gray-500">
+              <p><strong>Demo tips:</strong> Use sample reports to showcase ML features (mocked). Show how a report flows to authority by demoing the /api/reports endpoint.</p>
+            </div>
+          </section>
+
+          <section className="bg-white p-4 rounded-lg shadow">
+            <h2 className="font-semibold mb-3">Recent reports</h2>
+            <div className="space-y-3 max-h-[60vh] overflow-auto">
+              {reports.length === 0 && <p className="text-sm text-gray-500">No reports yet.</p>}
+              {reports.map(r => (
+                <article key={r.id} className="border rounded p-3">
+                  <div className="flex justify-between items-start">
+                    <div>
+                      <h3 className="font-medium">{r.title}</h3>
+                      <p className="text-xs text-gray-600">{r.description}</p>
+                      {r.location && <p className="text-xs text-gray-500">Location: {r.location}</p>}
+                      <p className="text-xs text-gray-400">Submitted: {new Date(r.createdAt).toLocaleString()}</p>
+                    </div>
+                    {r.imageUrl && (
+                      <img src={r.imageUrl} alt="upload" className="w-20 h-20 object-cover rounded ml-3" />
+                    )}
+                  </div>
+                </article>
+              ))}
+            </div>
+
+            <div className="mt-4">
+              <h4 className="font-semibold">Demo actions</h4>
+              <p className="text-xs text-gray-500">You can showcase: translation (mock), classification (mock), priority scoring (simple heuristic) and assignment to crews (demo table).</p>
+            </div>
+          </section>
+        </main>
+
+        <footer className="mt-6 text-xs text-gray-500">
+          <p>Built for hackathon demo — integrate ML / translation / GIS later.</p>
+        </footer>
+      </div>
+    </div>
+  );
+}
+
+// ----------------------------
+// frontend/src/index.jsx
+// ----------------------------
+import React from 'react';
+import { createRoot } from 'react-dom/client';
+import App from './App';
+
+const root = createRoot(document.getElementById('root'));
+root.render(<App />);
+
+// ----------------------------
+// backend/server.js
+// ----------------------------
+/*
+A minimal Express server that handles:
+- POST /api/report  -> accepts multipart/form-data (image optional) and stores report in memory + image to disk
+- GET  /api/reports -> returns array of reports
+*/
+
+const express = require('express');
+const multer = require('multer');
+const path = require('path');
+const fs = require('fs');
+
+const app = express();
+const PORT = process.env.PORT || 4000;
+
+// ensure uploads dir exists
+const UPLOAD_DIR = path.join(__dirname, 'uploads');
+if(!fs.existsSync(UPLOAD_DIR)) fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+
+const storage = multer.diskStorage({
+  destination: (req, file, cb) => cb(null, UPLOAD_DIR),
+  filename: (req, file, cb) => cb(null, Date.now() + '-' + file.originalname.replace(/\s+/g,'_'))
+});
+const upload = multer({ storage });
+
+// simple in-memory store (replace with DB in further dev)
+let reports = [];
+let idCounter = 1;
+
+app.use(express.json());
+app.use('/uploads', express.static(UPLOAD_DIR));
+
+app.post('/api/report', upload.single('image'), (req, res) => {
+  try{
+    const { title, description, location } = req.body;
+    if(!title || !description) return res.json({ ok:false, error: 'Missing fields' });
+    const imageUrl = req.file ? `/uploads/${path.basename(req.file.path)}` : null;
+    const report = { id: idCounter++, title, description, location, imageUrl, createdAt: Date.now() };
+    reports.unshift(report);
+    // for demo: simple auto-priority scoring example
+    report.priority = (description.length > 200 || /flood|overflow|collapse|breach/i.test(description)) ? 'high' : 'normal';
+    return res.json({ ok:true, report });
+  }catch(err){ console.error(err); return res.json({ ok:false, error: 'Server error' }); }
+});
+
+app.get('/api/reports', (req,res) => {
+  res.json(reports);
+});
+
+// health
+app.get('/api/health', (req,res)=> res.json({ ok:true, ts: Date.now() }));
+
+// serve static frontend in production (optional)
+app.use(express.static(path.join(__dirname, '..', 'frontend', 'dist')));
+
+app.listen(PORT, ()=> console.log(`Server listening on ${PORT}`));
+
+// ----------------------------
+// package.json (monorepo scripts)
+// ----------------------------
+{
+  "name": "aarogya-setu-plus-starter",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "start:backend": "node backend/server.js",
+    "start:frontend": "cd frontend && npm start",
+    "start": "concurrently \"npm: start:backend\" \"npm: start:frontend\""
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "multer": "^1.4.5"
+  },
+  "devDependencies": {
+    "concurrently": "^7.6.0"
+  }
+}
+
+/*
+README - Quick run (Local hackathon demo)
+1) Create project folders: frontend/ and backend/
+2) Paste frontend/src/App.jsx and frontend/src/index.jsx. Create a simple public/index.html with a div#root and include Tailwind via CDN for quick styling.
+3) Paste backend/server.js into backend/ and run `npm init -y && npm i express multer` inside backend folder.
+4) From project root, run backend: `node backend/server.js` (or `npm run start:backend`).
+5) For frontend quick demo, use Vite or Create React App. If using Vite, `npm create vite@latest frontend --template react` then replace src files.
+6) Point the frontend dev server proxy to backend (in package.json of frontend, add "proxy": "http://localhost:4000").
+
+Optional hackathon enhancements to demo (short time):
+- Mock translation: add a button that pretends to translate description into 2-3 local languages.
+- Priority scoring: show simple rule-based priority and color badge.
+- Assignment: add a table that assigns report to a mock sanitation crew.
+- Map: integrate Leaflet and show report pins from reports API (time permitting).
+- Demo script: prepare 3 sample reports to quickly show the flow.
+
+Good luck — open the code, run locally, and let me know if you want me to:
+- add a mock translation UI,
+- implement priority classification with a simple ML model (TFJS),
+- add Leaflet map integration,
+- or generate the final pitch deck slides.
+*/
